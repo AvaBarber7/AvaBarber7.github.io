@@ -204,7 +204,7 @@ footer{border-top:1px solid var(--line);padding:30px 0;text-align:center;color:v
   <section id="turnos" style="background:#121212;border-block:1px solid var(--line)">
     <div class="wrap">
       <h2>Reservá tu turno</h2>
-      <p class="lead">Lunes, martes, miércoles y viernes de 14:30 a 20:00 hs. Sábados de 09:00 a 16:00 hs. Jueves y domingos no se atiende.</p>
+      <p class="lead">De diciembre a febrero: lunes, martes, miércoles, viernes y sábados de 10:00 a 13:00 y de 16:00 a 20:00 hs. El resto del año: lunes, martes, miércoles y viernes de 14:30 a 20:00 hs, y sábados de 09:00 a 16:00 hs. Jueves y domingos no se atiende.</p>
       <div class="book">
         <div class="card">
           <div class="cal-head"><button type="button" class="nav" id="prevM" aria-label="Mes anterior"><svg class="arrow" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="cal-title"><h3 id="monthName"></h3><small>Turnos de 40 minutos</small></div><button type="button" class="nav" id="nextM" aria-label="Mes siguiente"><svg class="arrow" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div>
@@ -271,7 +271,7 @@ footer{border-top:1px solid var(--line);padding:30px 0;text-align:center;color:v
 <footer>
   <div class="wrap">
     <strong>Ava Barber</strong>
-    <div class="hours"><span>Lun, Mar, Mié y Vie: 14:30 a 20:00 hs</span><span>Sáb: 09:00 a 16:00 hs</span></div>
+    <div class="hours"><span><b>Dic a Feb:</b> Lun, Mar, Mié, Vie y Sáb: 10:00 a 13:00 y 16:00 a 20:00 hs</span><span><b>Resto del año:</b> Lun, Mar, Mié y Vie: 14:30 a 20:00 hs · Sáb: 09:00 a 16:00 hs</span></div>
   </div>
 </footer>
 
@@ -288,7 +288,14 @@ footer{border-top:1px solid var(--line);padding:30px 0;text-align:center;color:v
   const toMin=(h,m)=>h*60+m;
   const fmt=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
   // Horario por día de la semana (0=Dom). null = cerrado
-  const SCHED={0:null,1:[toMin(14,30),toMin(20,0)],2:[toMin(14,30),toMin(20,0)],3:[toMin(14,30),toMin(20,0)],4:null,5:[toMin(14,30),toMin(20,0)],6:[toMin(9,0),toMin(16,0)]};
+  // Horarios por mes y día (0=Dom ... 6=Sáb). Cada día puede tener más de un tramo.
+  const R=(a,b,c,d)=>[toMin(a,b),toMin(c,d)];
+  const rangesFor=(mo,wd)=>{
+    if(mo===11||mo===0||mo===1)                       // diciembre, enero y febrero
+      return [1,2,3,5,6].includes(wd)?[R(10,0,13,0),R(16,0,20,0)]:[];
+    if(wd===6) return [R(9,0,16,0)];                  // resto del año: sábados
+    return [1,2,3,5].includes(wd)?[R(14,30,20,0)]:[]; // resto del año: lun, mar, mié, vie
+  };
   const STEP=40;
   const SERVICES=[
     {n:'Corte de cabello',p:10000,h:1,c:0,b:0,d:'Corte y peinado de pelo.'},
@@ -326,18 +333,20 @@ footer{border-top:1px solid var(--line);padding:30px 0;text-align:center;color:v
   /* ---------- Estado abierto / cerrado ---------- */
   const statusEl=document.getElementById('status');
   function updateStatus(){
-    const t=nowAR(), s=SCHED[t.wd];
-    if(s && t.min>=s[0] && t.min<s[1]){
+    const t=nowAR(), rs=rangesFor(t.mo,t.wd);
+    const cur=rs.find(r=>t.min>=r[0]&&t.min<r[1]);
+    if(cur){
       statusEl.className='status open';
-      statusEl.innerHTML='<b><span class="dot">●</span> ABIERTO AHORA</b><span>Cierra a las '+fmt(s[1])+' hs</span>';
+      statusEl.innerHTML='<b><span class="dot">●</span> ABIERTO AHORA</b><span>Cierra a las '+fmt(cur[1])+' hs</span>';
       return;
     }
     let msg=null;
-    if(s && t.min<s[0]) msg='Abre hoy a las '+fmt(s[0])+' hs';
+    const nxt=rs.find(r=>t.min<r[0]);
+    if(nxt) msg='Abre hoy a las '+fmt(nxt[0])+' hs';
     else{
-      for(let i=1;i<=7;i++){
-        const wd=(t.wd+i)%7, n=SCHED[wd];
-        if(n){ msg='Abre '+(i===1?'mañana':'el '+DAYS[wd])+' a las '+fmt(n[0])+' hs'; break; }
+      for(let i=1;i<=8;i++){
+        const dt=new Date(t.y,t.mo,t.d+i), r2=rangesFor(dt.getMonth(),dt.getDay());
+        if(r2.length){ msg='Abre '+(i===1?'mañana':'el '+DAYS[dt.getDay()])+' a las '+fmt(r2[0][0])+' hs'; break; }
       }
     }
     statusEl.className='status closed';
@@ -378,7 +387,7 @@ footer{border-top:1px solid var(--line);padding:30px 0;text-align:center;color:v
 
   // ----- TURNOS OCUPADOS (Google Sheets + Apps Script) -----
   // Pegá acá la URL de tu aplicación web de Apps Script (termina en /exec). Vacío = no se tacha nada.
-  const APPS_SCRIPT_URL='https://script.google.com/macros/s/AKfycbwzL8Fwmtm_edfQs-nkg89nY555Pq0ed93vZK0V7LvwbFo4qtBbm8ucPXchvdx8XuuA1Q/exec';
+  const APPS_SCRIPT_URL='';
   const BUSY=new Set();
   let ADMIN=false, ADMIN_KEY='';
   const pad2=n=>String(n).padStart(2,'0');
@@ -421,13 +430,13 @@ footer{border-top:1px solid var(--line);padding:30px 0;text-align:center;color:v
   });
 
   function slotsFor(y,mo,d){
-    const s=SCHED[wdOf(y,mo,d)];
-    if(!s) return [];
     const out=[];
-    for(let m=s[0]; m+STEP<=s[1]; m+=STEP){
-      if(isToday(y,mo,d) && m<=today.min) continue; // ya pasó
-      out.push(m);
-    }
+    rangesFor(mo,wdOf(y,mo,d)).forEach(s=>{
+      for(let m=s[0]; m+STEP<=s[1]; m+=STEP){
+        if(isToday(y,mo,d) && m<=today.min) continue; // ya pasó
+        out.push(m);
+      }
+    });
     return out;
   }
 
@@ -440,7 +449,7 @@ footer{border-top:1px solid var(--line);padding:30px 0;text-align:center;color:v
     const dim=new Date(view.y,view.mo+1,0).getDate();
     for(let i=0;i<first;i++){const e=document.createElement('span');e.className='day empty';daysEl.appendChild(e);}
     for(let d=1;d<=dim;d++){
-      const closed=!SCHED[wdOf(view.y,view.mo,d)];
+      const closed=rangesFor(view.mo,wdOf(view.y,view.mo,d)).length===0;
       const past=isPast(view.y,view.mo,d);
       const noLeft=!ADMIN&&!closed&&!past&&slotsFor(view.y,view.mo,d).every(m=>isBusy(view.y,view.mo,d,m));
       const off=closed||past||noLeft;
